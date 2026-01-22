@@ -1,76 +1,127 @@
-import { getImagesByQuery } from "./pixabay-api";
-import { initRender } from "./render-functions";
-import Pagination from "./pagination";
+// src/main.ts
 
-const pagination = new Pagination();
-let query = "";
-const searchForm = document.querySelector(".form");
-const loadMoreButton = document.querySelector(".load-more");
-const gallery = document.querySelector(".gallery");
-const loader = document.querySelector(".loader");
+import iziToast from 'izitoast';
+import 'izitoast/dist/css/iziToast.min.css';
+import { getImagesByQuery } from './pixabay-api';
+import { initRender } from './render-functions';
+import Pagination from './pagination';
 
-if (!searchForm) throw new Error("Missing .form element in HTML");
-if (!loadMoreButton) throw new Error("Missing .load-more element in HTML");
-if (!gallery) throw new Error("Missing .gallery element in HTML");
-if (!loader) throw new Error("Missing .loader element in HTML");
+// Типізовані DOM елементи
+// Якщо у вас form має class="form" замість id="search-form"
+const form = document.querySelector<HTMLFormElement>('.form');
+const searchInput = document.querySelector<HTMLInputElement>('input[name="search-text"]');
+const gallery = document.querySelector<HTMLElement>('.gallery');
+const loader = document.querySelector<HTMLElement>('.loader');
+const loadMoreBtn = document.querySelector<HTMLButtonElement>('.load-more');
 
-// Initialize render helpers with element instances
-const ui = initRender({ gallery, loader, loadMoreButton });
+// Перевірка наявності всіх необхідних елементів
+if (!form || !searchInput || !gallery || !loader || !loadMoreBtn) {
+  throw new Error('Required DOM elements not found');
+}
 
-searchForm.addEventListener("submit", onFormSubmit);
-loadMoreButton.addEventListener("click", onLoadMoreClick);
+// Ініціалізація render API
+const render = initRender({ gallery, loader, loadMoreBtn });
 
-async function onFormSubmit(event) {
+// Стан додатка
+let query: string = '';
+const pagination = new Pagination(15);
+
+// Обробник відправки форми
+function onFormSubmit(event: Event): void {
   event.preventDefault();
-  const form = event.target;
-  const formData = new FormData(form);
-  query = formData.get("search-text").trim();
 
-  if (query === "") {
-    ui.showToast("Please enter a search query.");
+  if (!searchInput) return;
+  
+  query = searchInput.value.trim();
+
+  if (!query) {
+    iziToast.warning({
+      title: 'Warning',
+      message: 'Please enter a search query',
+      position: 'topRight',
+    });
     return;
   }
 
-  pagination.reset();
-  ui.clearGallery();
-  ui.hideLoadMoreButton();
-  await fetchAndRender();
-  form.reset();
+  // Скидаємо стан
+  pagination.resetPage();
+  render.clearGallery();
+  render.hideLoadMoreBtn();
+
+  // Виконуємо пошук
+  fetchAndRender();
 }
 
-async function onLoadMoreClick() {
-  pagination.next();
-  await fetchAndRender();
+// Обробник кнопки "Load more"
+function onLoadMoreClick(): void {
+  pagination.nextPage();
+  fetchAndRender();
 }
 
-async function fetchAndRender() {
-  const isInitial = pagination.current === 1;
+// Функція запиту та рендерингу
+async function fetchAndRender(): Promise<void> {
   try {
-    ui.showLoader();
-    ui.hideLoadMoreButton();
+    render.showLoader();
 
-    const data = await getImagesByQuery(query, pagination.current);
+    const data = await getImagesByQuery(query, pagination.getPage());
 
-    if (isInitial && data.hits.length === 0) {
-      ui.showToast(
-        "There are no images matching your search query. Try again!"
-      );
+    render.hideLoader();
+
+    if (data.hits.length === 0) {
+      iziToast.error({
+        title: 'Error',
+        message: 'Sorry, there are no images matching your search query. Please try again!',
+        position: 'topRight',
+      });
       return;
     }
 
-    ui.createGallery(data.hits);
+    render.renderGallery(data.hits);
 
-    const isEndOfResults = pagination.isEnd(data.totalHits);
-    if (isEndOfResults) {
-      ui.hideLoadMoreButton();
-      ui.showToast("You've reached the end of search results.");
-      return;
+    // Показуємо кнопку "Load more", якщо є ще сторінки
+    if (pagination.hasMorePages(data.totalHits)) {
+      render.showLoadMoreBtn();
+    } else {
+      render.hideLoadMoreBtn();
+      iziToast.info({
+        title: 'Info',
+        message: "We're sorry, but you've reached the end of search results.",
+        position: 'topRight',
+      });
     }
 
-    ui.showLoadMoreButton();
-  } catch {
-    ui.showToast("An error occurred while fetching images. Try again.");
-  } finally {
-    ui.hideLoader();
+    // Плавний скролл після завантаження нових зображень
+    if (pagination.getPage() > 1) {
+      smoothScroll();
+    }
+  } catch (error) {
+    render.hideLoader();
+    console.error('Error:', error);
+    iziToast.error({
+      title: 'Error',
+      message: 'Something went wrong. Please try again later.',
+      position: 'topRight',
+    });
   }
 }
+
+// Плавний скролл
+function smoothScroll(): void {
+  const galleryItem = document.querySelector<HTMLElement>('.gallery-item');
+  
+  if (galleryItem) {
+    const cardHeight = galleryItem.getBoundingClientRect().height;
+    window.scrollBy({
+      top: cardHeight * 2,
+      behavior: 'smooth',
+    });
+  }
+}
+
+// Слухачі подій
+form.addEventListener('submit', onFormSubmit);
+loadMoreBtn.addEventListener('click', onLoadMoreClick);
+
+// Початково ховаємо лоадер і кнопку
+render.hideLoader();
+render.hideLoadMoreBtn();

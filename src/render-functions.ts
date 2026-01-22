@@ -1,77 +1,100 @@
-import iziToast from "izitoast";
-import SimpleLightbox from "simplelightbox";
-import type { PixabayImage } from "./types/pixabay";
-import "izitoast/dist/css/iziToast.min.css";
-import "simplelightbox/dist/simple-lightbox.min.css";
+// src/render-functions.ts
 
-type RenderAPI = {};
+import SimpleLightbox from 'simplelightbox';
+import 'simplelightbox/dist/simple-lightbox.min.css';
+import type { PixabayImage } from './types/pixabay';
 
-type RenderElements = {};
+type RenderAPI = {
+  renderGallery: (images: PixabayImage[]) => void;
+  clearGallery: () => void;
+  showLoader: () => void;
+  hideLoader: () => void;
+  showLoadMoreBtn: () => void;
+  hideLoadMoreBtn: () => void;
+  refreshLightbox: () => void;
+};
+
+type RenderElements = {
+  gallery: HTMLElement;
+  loader: HTMLElement;
+  loadMoreBtn: HTMLButtonElement;
+};
 
 export function initRender(elements: RenderElements): RenderAPI {
-  const { gallery, loader, loadMoreButton } = elements;
+  const { gallery, loader, loadMoreBtn } = elements;
 
-  // initial UI state
-  loader.style.display = "none";
-  loadMoreButton.style.display = "none";
+  let lightbox: SimpleLightbox | null = null;
 
-  const lightbox = new SimpleLightbox(".gallery a", {
-    captionsData: "alt",
-    captionDelay: 250,
-  });
-
-  const createGallery = (images) => {
-    const galleryItems = images
+  function renderGallery(images: PixabayImage[]): void {
+    const markup = images
       .map(
         (image) => `
-          <a href="${image.largeImageURL}">
-            <img
-              src="${image.webformatURL}"
-              alt="${image.tags}"
-              title="${image.tags}"
-              width="100"
-              height="100"
-              loading="lazy"
-            />
-          </a>`
+      <li class="gallery-item">
+        <a class="gallery-link" href="${image.largeImageURL}">
+          <img
+            class="gallery-image"
+            src="${image.webformatURL}"
+            alt="${image.tags}"
+            loading="lazy"
+          />
+        </a>
+        <div class="image-info">
+          <p><b>Likes:</b> ${image.likes}</p>
+          <p><b>Views:</b> ${image.views}</p>
+          <p><b>Comments:</b> ${image.comments}</p>
+          <p><b>Downloads:</b> ${image.downloads}</p>
+        </div>
+      </li>
+    `
       )
-      .join("");
+      .join('');
 
-    gallery.insertAdjacentHTML("beforeend", galleryItems);
-    lightbox.refresh();
-  };
+    gallery.insertAdjacentHTML('beforeend', markup);
 
-  const clearGallery = () => {
-    gallery.innerHTML = "";
-  };
+    if (!lightbox) {
+      lightbox = new SimpleLightbox('.gallery a', {
+        captions: true,
+        captionsData: 'alt',
+        captionDelay: 250,
+      });
+    } else {
+      lightbox.refresh();
+    }
+  }
 
-  const showLoader = () => {
-    loader.style.display = "block";
-  };
+  function clearGallery(): void {
+    gallery.innerHTML = '';
+  }
 
-  const hideLoader = () => {
-    loader.style.display = "none";
-  };
+  function showLoader(): void {
+    loader.classList.remove('hidden');
+  }
 
-  const showLoadMoreButton = () => {
-    loadMoreButton.style.display = "block";
-  };
+  function hideLoader(): void {
+    loader.classList.add('hidden');
+  }
 
-  const hideLoadMoreButton = () => {
-    loadMoreButton.style.display = "none";
-  };
+  function showLoadMoreBtn(): void {
+    loadMoreBtn.classList.remove('hidden');
+  }
 
-  const showToast = (text: string) => {
-    iziToast.info({ message: text, position: "topRight" });
-  };
+  function hideLoadMoreBtn(): void {
+    loadMoreBtn.classList.add('hidden');
+  }
+
+  function refreshLightbox(): void {
+    if (lightbox) {
+      lightbox.refresh();
+    }
+  }
 
   return {
-    createGallery,
+    renderGallery,
     clearGallery,
     showLoader,
     hideLoader,
-    showLoadMoreButton,
-    hideLoadMoreButton,
-    showToast,
+    showLoadMoreBtn,
+    hideLoadMoreBtn,
+    refreshLightbox,
   };
 }
